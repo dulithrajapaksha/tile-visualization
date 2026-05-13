@@ -1,10 +1,15 @@
 import random
+import json
 from typing import Annotated
 
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
+
+import visualize
+import analyzer
 
 app = FastAPI(title="AI Service API")
 
@@ -29,23 +34,45 @@ def read_root():
 
 
 @app.post("/analyze-room/", response_model=RoomAnalysisResult)
-async def analyze_room(file: Annotated[UploadFile, File(description="Room image file")]):
+async def analyze_room(
+    file: Annotated[UploadFile, File(description="Room image file")],
+    cameraHeight: Annotated[float, Form(description="Height of camera from floor in feet")] = 5.5
+):
     """
-    Mock endpoint to simulate AI analyzing a room image.
-    In a real scenario, this would pass the image to an ML model
-    (e.g., OpenCV, PyTorch) to detect floor corners and estimate dimensions.
+    Real AI endpoint using SegFormer semantic segmentation.
     """
-    # Read file bytes if needed: content = await file.read()
-    
-    # Simulate processing time or dynamic results based on file name length
-    mock_length = round(random.uniform(10.0, 20.0), 2)
-    mock_width = round(random.uniform(8.0, 15.0), 2)
-    
-    return RoomAnalysisResult(
-        room_length_ft=mock_length,
-        room_width_ft=mock_width,
-        message=f"Analyzed {file.filename} successfully."
-    )
+    try:
+        image_bytes = await file.read()
+        result = analyzer.analyze_room_dimensions(image_bytes, cameraHeight)
+        
+        return RoomAnalysisResult(
+            room_length_ft=result["room_length_ft"],
+            room_width_ft=result["room_width_ft"],
+            message=result["message"]
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/visualize/")
+async def create_visualization(
+    file: Annotated[UploadFile, File()],
+    tile_url: Annotated[str, Form()],
+    points: Annotated[str, Form()]  # JSON string of list of dicts
+):
+    try:
+        pts = json.loads(points)
+        if len(pts) != 4:
+            raise ValueError("Exactly 4 points are required.")
+        
+        image_bytes = await file.read()
+        
+        # Process the image
+        result_io = visualize.process_visualization(image_bytes, tile_url, pts)
+        
+        return StreamingResponse(result_io, media_type="image/jpeg")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 if __name__ == "__main__":

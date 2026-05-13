@@ -3,6 +3,9 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 const connectDB = require('./config/db');
 const Tile = require('./models/Tile');
 const Estimate = require('./models/Estimate');
@@ -16,8 +19,22 @@ connectDB();
 
 const app = express();
 
+// Configure Multer for File Uploads
+const storage = multer.diskStorage({
+    destination(req, file, cb) {
+        cb(null, 'uploads/');
+    },
+    filename(req, file, cb) {
+        cb(null, `${Date.now()}-${file.originalname.replace(/\s+/g, '-')}`);
+    }
+});
+const upload = multer({ storage });
+
 app.use(cors());
 app.use(express.json());
+
+// Serve static files from the uploads directory
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/', (req, res) => {
     res.send('Backend Server is running');
@@ -30,6 +47,67 @@ app.get('/api/tiles', async (req, res) => {
         res.json(tiles);
     } catch (error) {
         res.status(500).json({ message: 'Server Error' });
+    }
+});
+
+// Route to Add a New Custom Tile
+app.post('/api/tiles', protect, upload.single('image'), async (req, res) => {
+    try {
+        const { name, material, length, width, price } = req.body;
+        
+        let imageUrl = '';
+        if (req.file) {
+            // Construct full URL for the image
+            const protocol = req.protocol;
+            const host = req.get('host');
+            imageUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
+        } else {
+            return res.status(400).json({ message: 'No image file uploaded' });
+        }
+
+        const tile = new Tile({
+            name,
+            material: material || 'Custom',
+            length: parseFloat(length),
+            width: parseFloat(width),
+            price: parseFloat(price),
+            imageUrl
+        });
+
+        const savedTile = await tile.save();
+        res.status(201).json(savedTile);
+    } catch (error) {
+        res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+});
+
+// Route to Delete a Custom Tile
+app.delete('/api/tiles/:id', protect, async (req, res) => {
+    try {
+        const tile = await Tile.findById(req.params.id);
+        if (!tile) {
+            return res.status(404).json({ message: 'Tile not found' });
+        }
+
+        // Delete the image file from the server
+        if (tile.imageUrl) {
+            // Extract the filename from the URL
+            const filename = tile.imageUrl.split('/uploads/')[1];
+            if (filename) {
+                const filePath = path.join(__dirname, 'uploads', filename);
+                fs.unlink(filePath, (err) => {
+                    if (err && err.code !== 'ENOENT') {
+                        console.error('Failed to delete image file:', err);
+                    }
+                });
+            }
+        }
+
+        // Delete the tile record from DB
+        await Tile.findByIdAndDelete(req.params.id);
+        res.json({ message: 'Tile removed' });
+    } catch (error) {
+        res.status(500).json({ message: 'Server Error', error: error.message });
     }
 });
 
@@ -78,9 +156,13 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // Route to save an Estimate
-app.post('/api/estimates', async (req, res) => {
+app.post('/api/estimates', protect, async (req, res) => {
     try {
-        const estimate = new Estimate(req.body);
+        const estimateData = {
+            ...req.body,
+            userId: req.user.id
+        };
+        const estimate = new Estimate(estimateData);
         const savedEstimate = await estimate.save();
         res.status(201).json(savedEstimate);
     } catch (error) {

@@ -1,8 +1,15 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 
 const Navbar = () => {
     const [isOpen, setIsOpen] = useState(false);
+    const navigate = useNavigate();
+    const token = localStorage.getItem('token');
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        navigate('/login');
+    };
 
     return (
         <nav className="bg-white/10 backdrop-blur-md shadow-lg sticky top-0 z-50 border-b border-gray-100/20">
@@ -17,11 +24,15 @@ const Navbar = () => {
                     </div>
 
                     <div className="hidden md:flex items-center space-x-8">
-                        <Link to="/" className="text-gray-300 hover:text-white hover:text-emerald-400 transition-colors duration-200">Home</Link>
                         <Link to="/catalog" className="text-gray-300 hover:text-white transition-colors duration-200">Catalog</Link>
                         <Link to="/upload" className="text-gray-300 hover:text-white transition-colors duration-200">Visualize</Link>
                         <Link to="/calculator" className="text-gray-300 hover:text-white transition-colors duration-200">Estimator</Link>
                         <Link to="/dashboard" className="text-gray-300 hover:text-white transition-colors duration-200">Dashboard</Link>
+                        {token ? (
+                            <button onClick={handleLogout} className="text-red-400 hover:text-red-300 font-medium transition-colors duration-200">Logout</button>
+                        ) : (
+                            <Link to="/login" className="bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2 rounded-lg font-medium transition-colors duration-200">Login</Link>
+                        )}
                     </div>
 
                     <div className="md:hidden flex items-center">
@@ -44,11 +55,15 @@ const Navbar = () => {
             {isOpen && (
                 <div className="md:hidden bg-gray-900/95 backdrop-blur-md border-t border-gray-800">
                     <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-                        <Link to="/" className="block px-3 py-2 rounded-md text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800">Home</Link>
                         <Link to="/catalog" className="block px-3 py-2 rounded-md text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800">Catalog</Link>
                         <Link to="/upload" className="block px-3 py-2 rounded-md text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800">Visualize</Link>
                         <Link to="/calculator" className="block px-3 py-2 rounded-md text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800">Estimator</Link>
                         <Link to="/dashboard" className="block px-3 py-2 rounded-md text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800">Dashboard</Link>
+                        {token ? (
+                            <button onClick={handleLogout} className="block w-full text-left px-3 py-2 rounded-md text-base font-medium text-red-400 hover:text-red-300 hover:bg-gray-800">Logout</button>
+                        ) : (
+                            <Link to="/login" className="block px-3 py-2 rounded-md text-base font-medium text-emerald-400 hover:text-emerald-300 hover:bg-gray-800">Login</Link>
+                        )}
                     </div>
                 </div>
             )}

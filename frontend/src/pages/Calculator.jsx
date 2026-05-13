@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 
 const Calculator = () => {
+    const location = useLocation();
+    
     // State for room dimensions
-    const [roomLength, setRoomLength] = useState('');
-    const [roomWidth, setRoomWidth] = useState('');
+    const [roomLength, setRoomLength] = useState(location.state?.roomLength || '');
+    const [roomWidth, setRoomWidth] = useState(location.state?.roomWidth || '');
 
     // State for tile dimensions
     const [tileLength, setTileLength] = useState('');
@@ -22,6 +25,13 @@ const Calculator = () => {
 
     const handleSave = async () => {
         if (!results) return;
+
+        const token = localStorage.getItem('token');
+        if (!token) {
+            alert('Please login to save your estimate.');
+            return;
+        }
+
         setIsSaving(true);
         try {
             await axios.post('http://localhost:5000/api/estimates', {
@@ -30,6 +40,10 @@ const Calculator = () => {
                 wastagePercentage: parseInt(wastage),
                 totalTilesNeeded: results.totalTiles,
                 estimatedCost: parseFloat(results.totalCost?.replace(/,/g, '') || 0)
+            }, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
             });
             alert('Estimate saved to Database successfully!');
         } catch (err) {
